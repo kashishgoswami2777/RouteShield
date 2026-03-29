@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>RouteShield — Safe Route Intelligence</title>
+  <meta name="description" content="Analyze your travel route for weather conditions and political unrest alerts across all cities."/>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <span class="logo-text">Route<span class="accent">Shield</span></span>
+    </div>
+    <span class="tagline">Smart route intelligence · Weather &amp; safety alerts</span>
+  </div>
+</header>
+
+<!-- MAIN -->
+<main class="main">
+
+  <!-- HERO FORM -->
+  <section class="hero">
+    <p class="hero-subtitle">
+      Enter source and destination to get weather &amp; safety data for every city on the route
+    </p>
+
+    <form id="route-form" class="route-form" autocomplete="off">
+      <div class="form-row">
+
+        <div class="input-group">
+          <label for="source" class="input-label">Source City</label>
+          <input
+            type="text"
+            id="source"
+            name="source"
+            placeholder="e.g. Delhi"
+            required
+            class="city-input"
+          />
+        </div>
+
+        <div class="route-arrow">
+          <div class="arrow-line"></div>
+          <span class="arrow-head">→</span>
+        </div>
+
+        <div class="input-group">
+          <label for="destination" class="input-label">Destination City</label>
+          <input
+            type="text"
+            id="destination"
+            name="destination"
+            placeholder="e.g. Mumbai"
+            required
+            class="city-input"
+          />
+        </div>
+
+      </div>
+
+      <button type="submit" id="analyze-btn" class="analyze-btn">
+        <span class="btn-text">🔍 Analyze Route</span>
+        <span class="btn-loader" style="display:none">
+          <span class="spinner"></span> Analyzing…
+        </span>
+      </button>
+    </form>
+  </section>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loading-overlay" class="loading-overlay" hidden>
+    <div class="loading-inner">
+      <div class="loading-rings">
+        <div class="ring ring-1"></div>
+        <div class="ring ring-2"></div>
+        <div class="ring ring-3"></div>
+        <span class="loading-shield">🛡️</span>
+      </div>
+      <p id="loading-msg" class="loading-msg">Plotting your route…</p>
+      <p class="loading-hint">This may take 30–60 seconds for long routes</p>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <section id="results-section" class="results-section" hidden>
+
+    <div class="results-header">
+      <h2 class="results-title" id="route-label">Route Analysis</h2>
+      <div class="results-meta">
+        <span id="city-count"   class="badge badge-info">0 cities</span>
+        <span id="unrest-count" class="badge badge-danger"  hidden></span>
+        <span id="clear-count"  class="badge badge-success" hidden></span>
+      </div>
+    </div>
+
+    <!-- TIMELINE -->
+    <div class="route-timeline" id="route-timeline"></div>
+
+    <!-- MAP -->
+    <section class="map-section">
+      <h3 class="map-title">Route Map</h3>
+      <p class="map-subtitle">Visual driving path with safety markers</p>
+
+      <div id="route-stats" class="route-stats" hidden>
+        <span id="route-distance" class="stat-item"></span>
+        <span id="route-duration" class="stat-item"></span>
+      </div>
+
+      <div id="route-map" class="route-map"></div>
+    </section>
+
+    <!-- SOURCE / DESTINATION HIGHLIGHTS -->
+    <div class="cities-section-label">
+      <span class="section-label-line"></span>
+      <span class="section-label-text">🚦 Source &amp; Destination</span>
+      <span class="section-label-line"></span>
+    </div>
+    <div class="city-grid endpoints-grid" id="endpoints-grid"></div>
+
+    <!-- INTERMEDIATE CITIES -->
+    <div class="cities-section-label" id="intermediate-label" hidden>
+      <span class="section-label-line"></span>
+      <span class="section-label-text">🏙️ Cities Along the Route</span>
+      <span class="section-label-line"></span>
+    </div>
+    <div class="stops-grid" id="stops-grid" hidden></div>
+
+    <!-- FOOTER -->
+    <div class="results-footer">
+      <p class="analyzed-at" id="analyzed-at"></p>
+      <button id="reset-btn" class="reset-btn">← New Route</button>
+    </div>
+
+  </section>
+
+  <!-- ERROR -->
+  <div id="error-banner" class="error-banner" hidden>
+    <span id="error-text">Something went wrong.</span>
+    <button id="dismiss-error">✕</button>
+  </div>
+
+</main>
+
+<!-- SCRIPTS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>
