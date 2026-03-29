@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import json
 import logging
 import os
@@ -198,3 +199,21 @@ if __name__ == "__main__":
     user_location = sys.argv[1].strip()
     result = fetch_and_save(user_location)
     print(json.dumps(result, indent=2, ensure_ascii=False))
+=======
+# python/api_fetcher.py
+
+def fetch_weather():
+    # TODO: Fetch weather data from API
+    pass
+
+def fetch_news():
+    # TODO: Fetch news data from API
+    pass
+
+def save_raw_data():
+    # TODO: Save fetched data into JSON files
+    pass
+
+if __name__ == "__main__":
+    save_raw_data()
+>>>>>>> 1f552c7232f86dda5dda4ac5054203abb62858db
