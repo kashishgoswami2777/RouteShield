@@ -1,0 +1,12 @@
+{
+  "location": "Delhi",
+  "region": "Ontario",
+  "country": "Canada",
+  "temperature": -3.2,
+  "feels_like_c": -9.8,
+  "condition": "Partly Cloudy",
+  "humidity": 64,
+  "wind_kph": 23.4,
+  "visibility_km": 10.0,
+  "fetched_at": "2026-04-07T17:17:42.283612+00:00"
+}

@@ -1,8 +1,10 @@
-<<<<<<< HEAD
 import json
 import logging
 import os
+import re
 import sys
+import urllib.parse
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -29,8 +31,17 @@ UNREST_KEYWORDS: list[str] = [
 WEATHER_BASE_URL = "http://api.weatherapi.com/v1/current.json"
 NEWS_BASE_URL    = "https://newsapi.org/v2/everything"
 
-OUTPUT_DIR       = Path(__file__).resolve().parent.parent / "data"
-RAW_OUTPUT_FILE  = OUTPUT_DIR / "raw_data.json"
+OUTPUT_DIR        = Path(__file__).resolve().parent.parent / "data"
+RAW_WEATHER_FILE  = OUTPUT_DIR / "raw_weather.json"   # latest global snapshot
+RAW_NEWS_FILE     = OUTPUT_DIR / "raw_news.json"       # latest global snapshot
+
+
+def _slugify(name: str) -> str:
+    """Turn a city name into a safe directory slug."""
+    name = name.strip().lower()
+    name = re.sub(r"[^\w\s-]", "", name)
+    name = re.sub(r"[\s]+", "_", name)
+    return name[:64] or "unknown"
 
 # Logging
 
@@ -83,75 +94,71 @@ def fetch_weather(location: str) -> dict[str, Any] | None:
 
     return None
 
-# NewsAPI
-
 def fetch_news(location: str, page_size: int = 5) -> list[dict[str, Any]]:
-    
-    if not NEWS_API_KEY:
-        logger.error("NEWS_API_KEY not set.")
-        return []
-
-    params = {
-        "q":        location,
-        "language": "en",
-        "sortBy":   "publishedAt",
-        "pageSize": page_size,
-        "apiKey":   NEWS_API_KEY,
+    # Falling back to Google News RSS to bypass strict NewsAPI rate limits / HTTP 429
+    url = f"https://news.google.com/rss/search?q={urllib.parse.quote(location)}&hl=en-US&gl=US&ceid=US:en"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
     }
 
     try:
-        response = requests.get(NEWS_BASE_URL, params=params, timeout=10)
+        response = requests.get(url, headers=headers, timeout=10)
         response.raise_for_status()
-        raw = response.json()
+        root = ET.fromstring(response.content)
 
-        articles = raw.get("articles", [])
-        return [
-            {
+        articles = []
+        for item in root.findall('.//item')[:page_size]:
+            articles.append({
                 "location":     location,
-                "title":        article.get("title") or "",
-                "description":  article.get("description") or "",
-                "source":       (article.get("source") or {}).get("name", ""),
-                "url":          article.get("url") or "",
-                "published_at": article.get("publishedAt") or "",
+                "title":        item.findtext('title') or "",
+                "description":  item.findtext('description') or "", 
+                "source":       item.findtext('source') or "",
+                "url":          item.findtext('link') or "",
+                "published_at": item.findtext('pubDate') or "",
                 "fetched_at":   datetime.now(timezone.utc).isoformat(),
-            }
-            for article in articles
-        ]
-
+            })
+        return articles
+    
     except requests.exceptions.HTTPError as exc:
         logger.error("HTTP error fetching news for '%s': %s", location, exc)
     except requests.exceptions.ConnectionError:
         logger.error("Connection error fetching news for '%s'.", location)
     except requests.exceptions.Timeout:
         logger.error("Timeout fetching news for '%s'.", location)
-    except (KeyError, ValueError) as exc:
+    except Exception as exc:
         logger.error("Unexpected response for '%s': %s", location, exc)
 
     return []
 
 # Save
 
+def _write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
 def save_raw_data(
     weather: dict[str, Any] | None,
     news: list[dict[str, Any]],
-    output_path: Path = RAW_OUTPUT_FILE,
+    location: str = "unknown",
 ) -> None:
-    
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    """Persist raw API payloads both globally and per-city."""
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    payload = {
-        "metadata": {
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "location":     weather.get("location") if weather else "unknown",
-        },
-        "weather": weather,
-        "news":    news,
-    }
+    # Derive city name from weather payload if possible
+    city = (weather or {}).get("location", location)
 
-    with open(output_path, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, indent=2, ensure_ascii=False)
+    # ── global snapshots (overwritten each run) ──────────────────────────────
+    _write_json(RAW_WEATHER_FILE, weather or {})
+    _write_json(RAW_NEWS_FILE,    news)
 
-    logger.info("Raw data saved → %s", output_path)
+    # ── per-city raw files ───────────────────────────────────────────────────
+    slug     = _slugify(city)
+    city_dir = OUTPUT_DIR / "cities" / slug
+    _write_json(city_dir / "raw_weather.json", weather or {})
+    _write_json(city_dir / "raw_news.json",    news)
+
+    logger.info("Raw data saved → data/cities/%s/ (and global snapshots)", slug)
 
 # Political Unrest Classifier
 
@@ -171,13 +178,13 @@ def classify_unrest(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # Public API (called by frontend / other modules)
 
 def fetch_and_save(location: str) -> dict[str, Any]:
-    
+    """Fetch weather + news for a location, persist raw files, and return data."""
     logger.info("Fetching data for location: '%s'", location)
 
     weather = fetch_weather(location)
     news    = fetch_news(location)
 
-    save_raw_data(weather, news)
+    save_raw_data(weather, news, location=location)
 
     return {
         "metadata": {
@@ -199,21 +206,3 @@ if __name__ == "__main__":
     user_location = sys.argv[1].strip()
     result = fetch_and_save(user_location)
     print(json.dumps(result, indent=2, ensure_ascii=False))
-=======
-# python/api_fetcher.py
-
-def fetch_weather():
-    # TODO: Fetch weather data from API
-    pass
-
-def fetch_news():
-    # TODO: Fetch news data from API
-    pass
-
-def save_raw_data():
-    # TODO: Save fetched data into JSON files
-    pass
-
-if __name__ == "__main__":
-    save_raw_data()
->>>>>>> 1f552c7232f86dda5dda4ac5054203abb62858db

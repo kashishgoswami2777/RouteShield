@@ -466,4 +466,4 @@ resetBtn.addEventListener("click", () => {
 });
 
 // Error dismiss
-dismissError.addEventListener("click", hideError);
+dismissError.addEventListener("click", hideError);

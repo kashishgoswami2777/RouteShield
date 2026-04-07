@@ -23,7 +23,9 @@ FRONTEND_DIR = ROOT_DIR / "frontend"
 
 # Add python/ dir to path so we can import api_fetcher
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from api_fetcher import fetch_weather, fetch_news, classify_unrest  # noqa: E402
+from api_fetcher   import fetch_weather, fetch_news, classify_unrest  # noqa: E402
+from data_cleaner  import clean_weather, clean_news                    # noqa: E402
+from file_store    import save_route_analysis                      # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -251,14 +253,18 @@ def extract_route_cities(
 # Analysis helpers
 
 def analyze_city(city_name: str) -> dict:
-    weather = fetch_weather(city_name)
-    news    = fetch_news(city_name, page_size=10)
-    alerts  = classify_unrest(news)
+    weather_raw = fetch_weather(city_name)
+    news_raw    = fetch_news(city_name, page_size=10)
+    alerts      = classify_unrest(news_raw)
+
+    # Clean data before returning / persisting
+    weather_clean = clean_weather(weather_raw)
+    news_clean    = clean_news(news_raw)
 
     return {
         "name":       city_name,
-        "weather":    weather,
-        "news":       news,
+        "weather":    weather_clean,
+        "news":       news_clean,
         "alerts":     alerts,
         "has_unrest": len(alerts) > 0,
     }
@@ -321,14 +327,28 @@ def analyze_route():
             logger.error("Error analysing city '%s': %s", city, exc)
             results.append({"name": city, "weather": None, "news": [], "alerts": [], "has_unrest": False})
 
+    analyzed_at = datetime.now(timezone.utc).isoformat()
+
+    # ── 4. Persist the full analysis to files ────────────────────────────────
+    try:
+        save_route_analysis(
+            source=source,
+            destination=destination,
+            cities=results,
+            route_info=route_data,
+            analyzed_at=analyzed_at,
+        )
+    except Exception as exc:
+        logger.error("Failed to persist route analysis: %s", exc)
+
     return jsonify({
         "source":         source,
         "destination":    destination,
         "cities":         results,
         "route_polyline": route_data["polyline"]  if route_data else None,
-        "route_distance": route_data["distance"] if route_data else None,
-        "route_duration": route_data["duration"] if route_data else None,
-        "analyzed_at":    datetime.now(timezone.utc).isoformat(),
+        "route_distance": route_data["distance"]  if route_data else None,
+        "route_duration": route_data["duration"]  if route_data else None,
+        "analyzed_at":    analyzed_at,
     })
 
 # Entry point
